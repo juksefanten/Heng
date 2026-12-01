@@ -196,8 +196,10 @@ $('exp').onclick=async()=>{const t=JSON.stringify(ALL().map(({id,repo,...r})=>r)
 let ac,lock;
 const actx=()=>{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac};
 // Toronto-klipp: lastes fra lyd/-mappa hvis den finnes, ellers brukes datastemme
-const CL={hello:'lyd/hello.mp3',boom:'lyd/boom.mp3',topleft:'lyd/topleft.mp3',fullmarks:'lyd/fullmarks.mp3'},RAW={},BUF={};
-for(const k in CL)fetch(CL[k]).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(a=>RAW[k]=a).catch(()=>{});
+// lydfilene kan ligge rett i repoet eller i lyd/-mappa
+const getAudio=f=>fetch(f).then(r=>r.ok?r.arrayBuffer():Promise.reject()).catch(()=>fetch('lyd/'+f).then(r=>r.ok?r.arrayBuffer():Promise.reject()));
+const CL={hello:'hello.mp3',boom:'boom.mp3',topleft:'topleft.mp3',fullmarks:'fullmarks.mp3'},RAW={},BUF={};
+for(const k in CL)getAudio(CL[k]).then(a=>RAW[k]=a).catch(()=>{});
 async function decodeClips(){try{const c=actx();for(const k in RAW)if(!BUF[k])BUF[k]=await c.decodeAudioData(RAW[k].slice(0))}catch(e){}}
 const beep=(f,d)=>{try{actx();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.25,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.start();o.stop(ac.currentTime+d)}catch(e){}};
 const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
@@ -217,13 +219,14 @@ const idb=(mode,fn)=>new Promise((res,rej)=>{try{const r=indexedDB.open('heng',1
 let MRAW=null,MBUF=null,msrc=null,mgain=null,musOn=true,mvol=.35;
 try{musOn=localStorage.getItem('heng-mus')!=='0';const v=localStorage.getItem('heng-musv');if(v!==null)mvol=+v/100}catch(e){}
 $('musv').value=Math.round(mvol*100);
-const musLabel=n=>{$('musn').textContent=n?'Valgt: '+n:'Ingen valgt. Filen lagres bare på denne enheten.'};
+let DEFRAW=null;getAudio('musikk.mp3').then(a=>{DEFRAW=a;if(!MRAW)musLabel('')}).catch(()=>{});
+const musLabel=n=>{$('musn').textContent=n?'Valgt: '+n:DEFRAW?'Standard: musikken fra Keido-videoen. Velg en egen fil for å bytte.':'Ingen valgt. Filen lagres bare på denne enheten.'};
 idb('readonly',st=>st.get('music')).then(m=>{if(m&&m.buf){MRAW=m.buf;musLabel(m.name)}}).catch(()=>{});
 $('musf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const buf=await f.arrayBuffer();MRAW=buf;MBUF=null;musLabel(f.name);try{await idb('readwrite',st=>st.put({name:f.name,buf},'music'))}catch(err){$('musn').textContent='Valgt: '+f.name+' (kunne ikke lagres – må velges på nytt neste gang)'}e.target.value=''};
 $('mus').querySelector('.fbtn').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('musf').click()}};
 $('musx').onclick=()=>{MRAW=null;MBUF=null;musLabel('');idb('readwrite',st=>st.delete('music')).catch(()=>{})};
 $('musv').oninput=()=>{mvol=$('musv').value/100;try{localStorage.setItem('heng-musv',$('musv').value)}catch(e){}if(mgain)mgain.gain.setTargetAtTime(mvol,actx().currentTime,.05)};
-async function musStart(){if(!musOn||!MRAW||msrc)return;const c=actx();if(!MBUF)try{MBUF=await c.decodeAudioData(MRAW.slice(0))}catch(e){return}
+async function musStart(){const RAW=MRAW||DEFRAW;if(!musOn||!RAW||msrc)return;const c=actx();if(!MBUF)try{MBUF=await c.decodeAudioData(RAW.slice(0))}catch(e){return}
   if(!S||msrc)return;mgain=c.createGain();mgain.gain.value=0;mgain.gain.setTargetAtTime(mvol,c.currentTime,.3);msrc=c.createBufferSource();msrc.buffer=MBUF;msrc.loop=true;msrc.connect(mgain);mgain.connect(c.destination);msrc.start()}
 function musStop(fade){if(!msrc)return;const s0=msrc,g=mgain;msrc=null;mgain=null;try{if(fade){g.gain.setTargetAtTime(0,actx().currentTime,fade/3);setTimeout(()=>{try{s0.stop()}catch(e){}},fade*1000)}else s0.stop()}catch(e){}}
 // demper musikken mens det pipes (to nedtellingspip + pipet på overgangen), opp igjen når Keido snakker
