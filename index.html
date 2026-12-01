@@ -63,6 +63,10 @@ input{font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:1
 .blk{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
 .bh{display:flex;justify-content:space-between;align-items:center;gap:8px}.bh span{display:flex;gap:6px}
 .chk{display:flex!important;align-items:center;gap:10px;color:var(--ink)!important;font-size:16px!important}.chk input{width:24px;min-height:24px}
+#prog{width:min(60vw,320px);height:3px;background:#141414;border-radius:2px;margin-top:16px;overflow:hidden}#progf{display:block;height:100%;width:0;background:#4a4641}
+#left{margin-top:6px;font:500 16px 'Barlow Condensed',sans-serif;color:#4d4945;font-variant-numeric:tabular-nums}
+.sec{font:600 14px Barlow,sans-serif;color:var(--mut);margin:18px 0 2px}
+.fbtn{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex!important;align-items:center}
 </style>
 </head>
 <body>
@@ -73,6 +77,9 @@ input{font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:1
   <div class="row"><button id="new">+ Ny økt</button><button id="imp">Importer</button><button id="exp">Kopier alle økter</button></div>
   <form class="ed" id="impf" hidden><h2>Importer økter</h2><p class="sub" style="margin:6px 0 10px">Lim inn teksten du har fått fra Claude, eller en tidligere kopi.</p><textarea id="impt" rows="6" style="width:100%;font:14px ui-monospace,monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)"></textarea><div class="row"><button class="go" type="submit">Legg til</button><button type="button" id="impc">Avbryt</button></div><p id="impm" class="sub" style="margin:8px 0 0"></p></form>
   <div id="edit"></div>
+  <section class="ed" id="mus"><h2>Bakgrunnsmusikk</h2><p class="sub" id="musn" style="margin:6px 0 10px">Ingen valgt. Filen lagres bare på denne enheten.</p>
+  <div class="row" style="margin-top:0"><label class="fbtn" tabindex="0">Velg lydfil<input type="file" id="musf" accept="audio/*" hidden></label><button id="musx" type="button">Fjern</button></div>
+  <label style="margin-top:14px">Volum<input type="range" id="musv" min="0" max="100" value="35" style="min-height:24px;padding:0"></label></section>
   <p class="note">Øktene lagres i denne nettleseren. Skjermen holdes våken under økta der nettleseren tillater det. Trykk på klokka for pause.</p>
 </main>
 
@@ -86,11 +93,14 @@ input{font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:1
       <div class="mid"><div id="num">0</div><div id="ph"></div></div>
     </div>
     <div id="info"></div>
+    <div id="prog"><i id="progf"></i></div><div id="left"></div>
   </div>
   <div class="ctl">
     <button id="bPrev">⟲ Forrige</button>
     <button id="bPause">Pause</button>
     <button id="bSkip">Hopp over ⟶</button>
+    <button id="bTalk">Tale: av</button>
+    <button id="bMus">Musikk: på</button>
     <button id="bDim">Dim</button>
     <button id="bBare">Skjul ring</button>
     <button id="bStop">Avslutt</button>
@@ -111,11 +121,15 @@ function norm(o,id){
   const w={id:id||o.id||Date.now().toString(36),name:String(o.name||'Importert økt').slice(0,80),prep:num(o.prep)};
   const bl=Array.isArray(o.blocks)?o.blocks:[{name:o.grips||o.name,sets:o.sets,reps:o.reps,hang:o.hang,rest:o.rest,setRest:o.setRest,after:o.setRest,sides:o.sides}];
   w.blocks=bl.map(b=>B(String(b.name||'Øvelse').slice(0,60),num(b.sets,1),num(b.reps,1),num(b.hang,1),num(b.rest),num(b.setRest),num(b.after),!!b.sides));
+  w.blocks.forEach((x,i)=>{x.sideMode=bl[i].sideMode==='set'?'set':'rep';x.handRest=num(bl[i].handRest!=null?bl[i].handRest:bl[i].rest)});
   return w;
 }
 let W;
 try{W=(JSON.parse(localStorage.getItem(KEY))||DEF).map(o=>norm(o))}catch(e){W=DEF.map(o=>norm(o))}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(W))}catch(e){}};
+let RW=[];try{RW=(JSON.parse(localStorage.getItem('heng-repo'))||[]).map(o=>Object.assign(norm(o),{repo:1}))}catch(e){}
+const ALL=()=>[...RW,...W];
+fetch('okter.json',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(a=>{RW=(Array.isArray(a)?a:[a]).map((o,i)=>Object.assign(norm(o,'gh'+i),{repo:1}));try{localStorage.setItem('heng-repo',JSON.stringify(RW))}catch(e){}renderList()}).catch(()=>{});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const fmt=s=>s>=60?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):String(s);
@@ -125,7 +139,9 @@ function plan(w){
   w.blocks.forEach((b,bi)=>{
     const H=b.sides?['Høyre hånd','Venstre hånd']:[''];
     for(let s=1;s<=b.sets;s++){
-      for(let r=1;r<=b.reps;r++)H.forEach((h,j)=>{P.push({k:'hang',d:b.hang,b,set:s,rep:r,hand:h});
+      if(b.sides&&b.sideMode==='set')H.forEach((h,j)=>{for(let r=1;r<=b.reps;r++){P.push({k:'hang',d:b.hang,b,set:s,rep:r,hand:h});if(r<b.reps&&b.rest)P.push({k:'rest',d:b.rest,b,set:s,rep:r})}
+        if(j===0&&b.handRest)P.push({k:'rest',d:b.handRest,b,set:s,rep:b.reps,next:H[1]})});
+      else for(let r=1;r<=b.reps;r++)H.forEach((h,j)=>{P.push({k:'hang',d:b.hang,b,set:s,rep:r,hand:h});
         if((r<b.reps||j<H.length-1)&&b.rest)P.push({k:'rest',d:b.rest,b,set:s,rep:r,next:H[(j+1)%H.length]})});
       if(s<b.sets&&b.setRest)P.push({k:'setRest',d:b.setRest,b,set:s+1});
     }
@@ -136,8 +152,9 @@ function plan(w){
 const total=w=>plan(w).reduce((a,p)=>a+p.d,0);
 const desc=b=>`${b.sets} × ${b.reps}${b.sides?' (H+V)':''} · ${b.hang}s/${b.rest}s · ${fmt(b.setRest)} pause`;
 
+const card=w=>`<div class="w"><div class="t"><h2>${esc(w.name)}</h2><small>${w.blocks.map(b=>esc(b.name)).join(' → ')} · ca. ${Math.round(total(w)/60)} min</small></div>${w.repo?`<button data-c="${esc(w.id)}" aria-label="Lag redigerbar kopi">Kopier</button>`:`<button data-e="${esc(w.id)}">Rediger</button>`}<button class="go" data-s="${esc(w.id)}">Start</button></div>`;
 function renderList(){
-  $('list').innerHTML=W.map(w=>`<div class="w"><div class="t"><h2>${esc(w.name)}</h2><small>${w.blocks.map(b=>esc(b.name)).join(' → ')} · ca. ${Math.round(total(w)/60)} min</small></div><button data-e="${esc(w.id)}">Rediger</button><button class="go" data-s="${esc(w.id)}">Start</button></div>`).join('')||'<p class="sub">Ingen økter ennå.</p>';
+  $('list').innerHTML=(RW.length?'<p class="sec">Fra GitHub (okter.json)</p>'+RW.map(card).join('')+(W.length?'<p class="sec">På denne enheten</p>':''):'')+W.map(card).join('')||'<p class="sub">Ingen økter ennå.</p>';
 }
 const BF=[['name','Øvelse','text'],['sets','Sett'],['reps','Reps per sett'],['hang','Heng (s)'],['rest','Hvile mellom reps (s)'],['setRest','Pause mellom sett (s)'],['after','Pause før neste øvelse (s)']];
 let E=null;
@@ -149,11 +166,11 @@ function edit(id){
 }
 function readEdit(){
   E.name=$('f_name').value.trim()||'Økt';E.prep=num($('f_prep').value);
-  E.blocks.forEach((b,i)=>{for(const [k,,t] of BF){const v=$(`b${i}_${k}`).value;b[k]=t?v.trim()||'Øvelse':num(v,['sets','reps','hang'].includes(k)?1:0)}b.sides=$(`b${i}_sides`).checked});
+  E.blocks.forEach((b,i)=>{for(const [k,,t] of BF){const v=$(`b${i}_${k}`).value;b[k]=t?v.trim()||'Øvelse':num(v,['sets','reps','hang'].includes(k)?1:0)}const m=$(`b${i}_sm`).value;b.sides=m!=='none';b.sideMode=m==='set'?'set':'rep';b.handRest=num($(`b${i}_hr`).value)});
 }
 function drawEdit(){
   $('edit').innerHTML=`<form class="ed" id="ef"><h2>${E.isNew?'Ny':'Rediger'} økt</h2><div class="grid"><label class="full">Navn<input id="f_name" type="text" value="${esc(E.name)}"></label><label>Klargjøring (s)<input id="f_prep" type="number" min="0" inputmode="numeric" value="${E.prep}"></label></div>
-  ${E.blocks.map((b,i)=>`<div class="blk"><div class="bh"><b>${i+1}. ${esc(b.name)}</b><span><button type="button" data-up="${i}" aria-label="Flytt opp">↑</button><button type="button" data-rm="${i}" aria-label="Fjern øvelse">Fjern</button></span></div><div class="grid">${BF.map(([k,l,t])=>`<label class="${t?'full':''}">${l}<input id="b${i}_${k}" ${t?'type="text"':'type="number" min="0" inputmode="numeric"'} value="${esc(b[k])}"></label>`).join('')}<label class="full chk"><input type="checkbox" id="b${i}_sides" ${b.sides?'checked':''}> Én hånd om gangen (høyre, så venstre)</label></div></div>`).join('')}
+  ${E.blocks.map((b,i)=>`<div class="blk"><div class="bh"><b>${i+1}. ${esc(b.name)}</b><span><button type="button" data-up="${i}" aria-label="Flytt opp">↑</button><button type="button" data-rm="${i}" aria-label="Fjern øvelse">Fjern</button></span></div><div class="grid">${BF.map(([k,l,t])=>`<label class="${t?'full':''}">${l}<input id="b${i}_${k}" ${t?'type="text"':'type="number" min="0" inputmode="numeric"'} value="${esc(b[k])}"></label>`).join('')}<label class="full">Hender<select id="b${i}_sm" style="font:16px Barlow,sans-serif;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)"><option value="none" ${!b.sides?'selected':''}>Begge hender samtidig</option><option value="rep" ${b.sides&&b.sideMode!=='set'?'selected':''}>Bytt hånd hver rep (H, V, H, V …)</option><option value="set" ${b.sides&&b.sideMode==='set'?'selected':''}>Alle reps høyre, så alle venstre</option></select></label><label>Pause mellom hender (s)<input id="b${i}_hr" type="number" min="0" inputmode="numeric" value="${b.handRest??b.rest}"></label></div></div>`).join('')}
   <div class="row"><button type="button" id="addb">+ Legg til øvelse</button></div>
   <div class="row"><button class="go" type="submit">Lagre</button><button type="button" id="ecancel">Avbryt</button>${E.isNew?'':'<button type="button" id="edel">Slett økt</button>'}</div></form>`;
   $('ef').onsubmit=e=>{e.preventDefault();readEdit();const w=norm(E,E.id);const i=W.findIndex(x=>x.id===w.id);if(i<0)W.push(w);else W[i]=w;save();renderList();$('edit').innerHTML='';E=null};
@@ -164,7 +181,8 @@ function drawEdit(){
   $('ecancel').onclick=()=>{$('edit').innerHTML='';E=null};
   if($('edel'))$('edel').onclick=()=>{if($('edel').dataset.c){W=W.filter(x=>x.id!==E.id);save();renderList();$('edit').innerHTML='';E=null}else{$('edel').dataset.c=1;$('edel').textContent='Trykk igjen for å slette'}};
 }
-$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.e)edit(b.dataset.e);if(b.dataset.s)start(W.find(x=>x.id===b.dataset.s))};
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.e)edit(b.dataset.e);if(b.dataset.s)start(ALL().find(x=>x.id===b.dataset.s));
+  if(b.dataset.c){const src=RW.find(x=>x.id===b.dataset.c);const w=norm(JSON.parse(JSON.stringify(src)),Date.now().toString(36));w.name=src.name+' (kopi)';W.push(w);save();renderList();edit(w.id)}};
 $('new').onclick=()=>edit(null);
 $('imp').onclick=()=>{$('impf').hidden=false;$('impm').textContent='';$('impt').focus()};
 $('impc').onclick=()=>$('impf').hidden=true;
@@ -172,21 +190,59 @@ $('impf').onsubmit=e=>{e.preventDefault();
   try{let a=JSON.parse($('impt').value);if(!Array.isArray(a))a=[a];a.forEach((o,n)=>W.push(norm(o,Date.now().toString(36)+n)));
     save();renderList();$('impt').value='';$('impm').textContent=`La til ${a.length} økt${a.length===1?'':'er'}.`;
   }catch(err){$('impm').textContent='Fant ikke gyldige økter i teksten. Sjekk at du limte inn alt.'}};
-$('exp').onclick=async()=>{const t=JSON.stringify(W.map(({id,...r})=>r));try{await navigator.clipboard.writeText(t);$('exp').textContent='Kopiert ✓'}catch(e){$('impf').hidden=false;$('impt').value=t;$('impm').textContent='Kunne ikke kopiere automatisk – merk og kopier teksten over.'}setTimeout(()=>$('exp').textContent='Kopier alle økter',2000)};
+$('exp').onclick=async()=>{const t=JSON.stringify(ALL().map(({id,repo,...r})=>r),null,1);try{await navigator.clipboard.writeText(t);$('exp').textContent='Kopiert ✓'}catch(e){$('impf').hidden=false;$('impt').value=t;$('impm').textContent='Kunne ikke kopiere automatisk – merk og kopier teksten over.'}setTimeout(()=>$('exp').textContent='Kopier alle økter',2000)};
 
 // ---- lyd, vibrasjon, wake lock
 let ac,lock;
-const beep=(f,d)=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.25,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.start();o.stop(ac.currentTime+d)}catch(e){}};
+const actx=()=>{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();return ac};
+// Toronto-klipp: lastes fra lyd/-mappa hvis den finnes, ellers brukes datastemme
+const CL={hello:'lyd/hello.mp3',boom:'lyd/boom.mp3',topleft:'lyd/topleft.mp3',fullmarks:'lyd/fullmarks.mp3'},RAW={},BUF={};
+for(const k in CL)fetch(CL[k]).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(a=>RAW[k]=a).catch(()=>{});
+async function decodeClips(){try{const c=actx();for(const k in RAW)if(!BUF[k])BUF[k]=await c.decodeAudioData(RAW[k].slice(0))}catch(e){}}
+const beep=(f,d)=>{try{actx();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.25,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.start();o.stop(ac.currentTime+d)}catch(e){}};
 const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
 async function wake(on){try{if(on&&navigator.wakeLock)lock=await navigator.wakeLock.request('screen');else if(lock){await lock.release();lock=null}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S)wake(true)});
 
+// tale: '' = av, '1' = norsk, 'to' = Toronto-modus
+let talk='';try{talk=localStorage.getItem('heng-tale')||'';if(talk==='ja')talk='to'}catch(e){}
+const pick=a=>Array.isArray(a)?a[Math.floor(Math.random()*a.length)]:a;
+let clip=()=>{};
+const say=(no,ja)=>{if(!talk||!window.speechSynthesis)return;try{const J=talk==='to',t=pick(J&&ja!=null?ja:no);if(!t)return;const u=new SpeechSynthesisUtterance(t);
+  const vs=speechSynthesis.getVoices(),v=J?(vs.find(v=>/^ja/i.test(v.lang))||vs.find(v=>/en[-_]CA/i.test(v.lang))||vs.find(v=>/en[-_]US/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))):vs.find(v=>/^(nb|no|nn)/i.test(v.lang));
+  u.lang=v?v.lang:J?'en-CA':'nb-NO';u.rate=J?1.05:1.05;if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
+clip=(k,fb)=>{const b=BUF[k];if(!b){say('',fb);return}try{const c=actx(),src=c.createBufferSource();src.buffer=b;src.connect(c.destination);src.start()}catch(e){}};
+// ---- bakgrunnsmusikk (IndexedDB, bare lokalt)
+const idb=(mode,fn)=>new Promise((res,rej)=>{try{const r=indexedDB.open('heng',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>{const t=r.result.transaction('kv',mode),q=fn(t.objectStore('kv'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)};r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
+let MRAW=null,MBUF=null,msrc=null,mgain=null,musOn=true,mvol=.35;
+try{musOn=localStorage.getItem('heng-mus')!=='0';const v=localStorage.getItem('heng-musv');if(v!==null)mvol=+v/100}catch(e){}
+$('musv').value=Math.round(mvol*100);
+const musLabel=n=>{$('musn').textContent=n?'Valgt: '+n:'Ingen valgt. Filen lagres bare på denne enheten.'};
+idb('readonly',st=>st.get('music')).then(m=>{if(m&&m.buf){MRAW=m.buf;musLabel(m.name)}}).catch(()=>{});
+$('musf').onchange=async e=>{const f=e.target.files[0];if(!f)return;const buf=await f.arrayBuffer();MRAW=buf;MBUF=null;musLabel(f.name);try{await idb('readwrite',st=>st.put({name:f.name,buf},'music'))}catch(err){$('musn').textContent='Valgt: '+f.name+' (kunne ikke lagres – må velges på nytt neste gang)'}e.target.value=''};
+$('mus').querySelector('.fbtn').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('musf').click()}};
+$('musx').onclick=()=>{MRAW=null;MBUF=null;musLabel('');idb('readwrite',st=>st.delete('music')).catch(()=>{})};
+$('musv').oninput=()=>{mvol=$('musv').value/100;try{localStorage.setItem('heng-musv',$('musv').value)}catch(e){}if(mgain)mgain.gain.setTargetAtTime(mvol,actx().currentTime,.05)};
+async function musStart(){if(!musOn||!MRAW||msrc)return;const c=actx();if(!MBUF)try{MBUF=await c.decodeAudioData(MRAW.slice(0))}catch(e){return}
+  if(!S||msrc)return;mgain=c.createGain();mgain.gain.value=0;mgain.gain.setTargetAtTime(mvol,c.currentTime,.3);msrc=c.createBufferSource();msrc.buffer=MBUF;msrc.loop=true;msrc.connect(mgain);mgain.connect(c.destination);msrc.start()}
+function musStop(fade){if(!msrc)return;const s0=msrc,g=mgain;msrc=null;mgain=null;try{if(fade){g.gain.setTargetAtTime(0,actx().currentTime,fade/3);setTimeout(()=>{try{s0.stop()}catch(e){}},fade*1000)}else s0.stop()}catch(e){}}
+// demper musikken mens det pipes (to nedtellingspip + pipet på overgangen), opp igjen når Keido snakker
+function duck(sec){if(!mgain)return;const c=actx(),g=mgain.gain;g.cancelScheduledValues(c.currentTime);g.setTargetAtTime(mvol*.25,c.currentTime,.08);g.setTargetAtTime(mvol,c.currentTime+sec,.12)}
+const setMus=()=>$('bMus').textContent='Musikk: '+(musOn?'på':'av');setMus();
+$('bMus').onclick=()=>{musOn=!musOn;setMus();try{localStorage.setItem('heng-mus',musOn?'1':'0')}catch(e){}if(musOn&&S&&!S.done)musStart();else musStop(.5)};
+const TN={'':'av','1':'norsk','to':'Toronto'};
+const setTalk=()=>$('bTalk').textContent='Tale: '+TN[talk];setTalk();
+$('bTalk').onclick=()=>{talk=talk===''?'1':talk==='1'?'to':'';setTalk();try{localStorage.setItem('heng-tale',talk)}catch(e){}if(talk==='to')decodeClips().then(()=>clip('hello','Yo konnichiwagwan minna slimes'));else say('Tale på')};
 // ---- kjøring
 let S=null,raf,drift;
 const LBL={prep:'Gjør deg klar',hang:'HENG',rest:'Hvil',setRest:'Pause'};
 const COL={prep:'var(--prep)',hang:'var(--hang)',rest:'var(--rest)',setRest:'var(--rest)'};
 function start(w){
-  beep(1,.01);S={w,P:plan(w),i:0,t0:performance.now(),pAt:0,last:-1,rot:0};
+  beep(1,.01);if(talk)try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}
+  if(talk==='to')decodeClips().then(()=>clip('hello','Yo konnichiwagwan minna slimes'));
+  musStart();
+  const P=plan(w),rem=[];if(talk==='to'&&P[0]&&P[0].k==='prep'&&P[0].d<8)P[0]={...P[0],d:8};let acc=0;for(let k=P.length-1;k>=0;k--){rem[k]=acc;acc+=P[k].d}
+  S={w,P,rem,tot:acc,i:0,t0:performance.now(),pAt:0,last:-1,rot:0};
   $('run').classList.add('on');wake(true);enter();loop();
   const mv=()=>{const r=S&&S.P[S.i]&&S.P[S.i].k==='setRest'?60:24,x=(Math.random()*2-1)*r,y=(Math.random()*2-1)*r;$('stage').style.transform=`translate(${x}px,${y}px)`};drift=setInterval(mv,6000);
 }
@@ -197,24 +253,41 @@ function enter(){
   $('ph').textContent=p.hand?'HENG · '+p.hand.toUpperCase():p.k==='rest'&&p.next?'Hvil · neste: '+p.next.toLowerCase():p.nextBlock?'Neste: '+p.b.name:LBL[p.k];
   $('grip').textContent=p.b.name;
   $('info').textContent=`Sett ${p.set}/${p.b.sets}`+(p.k==='hang'&&p.b.reps>1?` · rep ${p.rep}/${p.b.reps}`:'');
+  if(talk==='to'){
+    if(p.k!=='prep')beep(784,.08);
+    if(p.k==='hang'){if(p.rep===1)setTimeout(()=>clip('boom','Ight so boom'),180);buzz(300)}
+    else if(p.k==='rest'&&p.next==='Venstre hånd')setTimeout(()=>clip('topleft','Top leff'),180);
+    else if(p.k==='setRest'){setTimeout(()=>clip('fullmarks','Full marks, croski kun'),180);buzz([100,80,100])}
+    return;
+  }
   if(p.k==='hang'){beep(1046,.5);buzz(300)}else if(S.i>0){beep(392,.5);buzz([100,80,100])}
+  setTimeout(()=>{
+    if(p.k==='hang')say(p.hand?p.hand.split(' ')[0]:'Heng','Lift!');
+    else if(p.k==='rest')say('Hvil');
+    else if(p.k==='prep')say('Gjør deg klar. '+p.b.name,'Ready up. '+p.b.name+'.');
+    else if(p.nextBlock)say('Pause. Neste: '+p.b.name,'Full marks, croski kun. Next up, '+p.b.name+'.');
+    else say('Pause','Full marks, croski kun.');
+  },p.k==='prep'?0:350);
 }
 function loop(){
   raf=requestAnimationFrame(loop);if(!S||S.pAt)return;
   const p=S.P[S.i],el=(performance.now()-S.t0)/1000,left=p.d-el;
   if(left<=0){if(++S.i>=S.P.length)return finish();enter();return}
   const s=Math.ceil(left);
-  if(s!==S.last){S.last=s;$('num').textContent=fmt(s);if(s<=3&&p.d>3)beep(784,.08)}
+  if(s!==S.last){S.last=s;$('num').textContent=fmt(s);
+    if(s<=2&&p.d>2){if(s===2)duck(2.25);if(talk==='1')say(['','En','To'][s]);else beep(784,.08)}
+    if(talk==='1'&&s===10&&p.k==='setRest'&&p.d>15){const n=S.P[S.i+1];if(n)say('Ti sekunder. '+(p.nextBlock?n.b.name+'. ':'')+(n.hand?n.hand:''),'Ten seconds. '+(p.nextBlock?n.b.name+'.':''))}
+    const r=Math.ceil(S.rem[S.i]+left);$('left').textContent=fmt(r)+' igjen';$('progf').style.width=(100*(1-(S.rem[S.i]+left)/S.tot)).toFixed(1)+'%'}
   $('ring').setAttribute('stroke-dashoffset',String(1000*(1-left/p.d)));
 }
-function finish(){beep(392,.5);setTimeout(()=>beep(1046,.25),600);setTimeout(()=>beep(1318,.45),850);buzz([200,100,200]);
+function finish(){setTimeout(()=>musStop(3),2500);if(talk==='to')beep(784,.08);else{beep(392,.5);setTimeout(()=>beep(1046,.25),600);setTimeout(()=>beep(1318,.45),850)}buzz([200,100,200]);
   $('run').classList.remove('rest2');$('ph').textContent='Ferdig';$('num').textContent='✓';$('grip').textContent='';$('info').textContent=S.w.name;$('ring').setAttribute('stroke-dashoffset','1000');
-  cancelAnimationFrame(raf);S.done=1;}
-function stop(){cancelAnimationFrame(raf);clearInterval(drift);S=null;$('run').classList.remove('on','dim','rest2');wake(false)}
-function pause(){if(!S||S.done)return;if(S.pAt){S.t0+=performance.now()-S.pAt;S.pAt=0;$('bPause').textContent='Pause'}else{S.pAt=performance.now();$('bPause').textContent='Fortsett';$('ph').textContent='Pause'}}
+  cancelAnimationFrame(raf);S.done=1;$('left').textContent='';$('progf').style.width='100%';if(talk==='to')setTimeout(()=>clip('fullmarks','Full marks, croski kun'),180);else say('Ferdig. Bra jobba.');}
+function stop(){musStop(.4);if(ac&&ac.state==='suspended')ac.resume();cancelAnimationFrame(raf);clearInterval(drift);S=null;$('run').classList.remove('on','dim','rest2');wake(false)}
+function pause(){if(!S||S.done)return;if(S.pAt){S.t0+=performance.now()-S.pAt;S.pAt=0;$('bPause').textContent='Pause';if(ac)ac.resume()}else{S.pAt=performance.now();if(ac)ac.suspend();$('bPause').textContent='Fortsett';$('ph').textContent='Pause'}}
 $('bPause').onclick=pause;$('run').querySelector('.clock').onclick=pause;
-$('bSkip').onclick=()=>{if(!S||S.done)return;if(++S.i>=S.P.length)return finish();S.pAt=0;$('bPause').textContent='Pause';enter()};
-$('bPrev').onclick=()=>{if(!S||S.done)return;S.i=Math.max(0,S.i-1);S.pAt=0;$('bPause').textContent='Pause';enter()};
+$('bSkip').onclick=()=>{if(!S||S.done)return;if(++S.i>=S.P.length)return finish();S.pAt=0;if(ac)ac.resume();$('bPause').textContent='Pause';enter()};
+$('bPrev').onclick=()=>{if(!S||S.done)return;S.i=Math.max(0,S.i-1);S.pAt=0;if(ac)ac.resume();$('bPause').textContent='Pause';enter()};
 $('bDim').onclick=()=>$('run').classList.toggle('dim');
 $('bBare').onclick=()=>{const b=$('run').classList.toggle('bare');$('bBare').textContent=b?'Vis ring':'Skjul ring';try{localStorage.setItem('heng-bare',b?'1':'')}catch(e){}};
 try{if(localStorage.getItem('heng-bare')){$('run').classList.add('bare');$('bBare').textContent='Vis ring'}}catch(e){}

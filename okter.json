@@ -1,0 +1,122 @@
+[
+ {
+  "name": "Fingerstyrke",
+  "prep": 5,
+  "blocks": [
+   {
+    "name": "20 mm edge lift",
+    "sets": 6,
+    "reps": 1,
+    "hang": 5,
+    "rest": 5,
+    "setRest": 120,
+    "after": 60,
+    "sides": true
+   },
+   {
+    "name": "Pinch",
+    "sets": 3,
+    "reps": 1,
+    "hang": 5,
+    "rest": 5,
+    "setRest": 60,
+    "after": 60,
+    "sides": true
+   },
+   {
+    "name": "Wrist wrench",
+    "sets": 2,
+    "reps": 1,
+    "hang": 10,
+    "rest": 5,
+    "setRest": 60,
+    "after": 60,
+    "sides": true
+   },
+   {
+    "name": "Finger curl",
+    "sets": 3,
+    "reps": 1,
+    "hang": 60,
+    "rest": 0,
+    "setRest": 60,
+    "after": 0,
+    "sides": false
+   }
+  ]
+ },
+ {
+  "name": "Fem grep",
+  "prep": 5,
+  "blocks": [
+   {
+    "name": "3-finger drag",
+    "sets": 1,
+    "reps": 1,
+    "hang": 10,
+    "rest": 5,
+    "setRest": 5,
+    "after": 5,
+    "sides": true
+   },
+   {
+    "name": "Front two",
+    "sets": 1,
+    "reps": 1,
+    "hang": 10,
+    "rest": 5,
+    "setRest": 5,
+    "after": 5,
+    "sides": true
+   },
+   {
+    "name": "Middle two",
+    "sets": 1,
+    "reps": 1,
+    "hang": 10,
+    "rest": 5,
+    "setRest": 5,
+    "after": 5,
+    "sides": true
+   },
+   {
+    "name": "Full crimp",
+    "sets": 1,
+    "reps": 1,
+    "hang": 5,
+    "rest": 5,
+    "setRest": 5,
+    "after": 5,
+    "sides": true
+   },
+   {
+    "name": "Half crimp",
+    "sets": 1,
+    "reps": 1,
+    "hang": 5,
+    "rest": 5,
+    "setRest": 5,
+    "after": 0,
+    "sides": true
+   }
+  ]
+ },
+ {
+  "name": "Max force repeaters",
+  "prep": 5,
+  "blocks": [
+   {
+    "name": "20 mm edge lift",
+    "sets": 3,
+    "reps": 5,
+    "hang": 3,
+    "rest": 3,
+    "setRest": 90,
+    "after": 0,
+    "sides": true,
+    "sideMode": "set",
+    "handRest": 10
+   }
+  ]
+ }
+]
